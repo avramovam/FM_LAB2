@@ -1,5 +1,5 @@
 """
-ЗАДАНИЕ 3: МУЗЫКАЛЬНОЕ - АНАЛИЗ АККОРДА
+Задание 3: анализ музыкального аккорда через преобразование Фурье
 """
 
 import numpy as np
@@ -12,19 +12,21 @@ import tempfile
 
 os.makedirs('figures', exist_ok=True)
 
-print("ЗАДАНИЕ 3: МУЗЫКАЛЬНОЕ - АНАЛИЗ АККОРДА")
+print("Задание 3: анализ музыкального аккорда")
+print("=" * 60)
 
-# 1. ЗАГРУЗКА ФАЙЛА
+
+# Загрузка аудиофайла
 filename = 'sound(5).mp3'
 
 if not os.path.exists(filename):
-    print(f"\nОШИБКА: Файл '{filename}' не найден!")
+    print(f"\nОшибка: файл '{filename}' не найден")
     exit(1)
 
-print(f"\nФайл найден: {filename}")
+print(f"\nАнализируем файл: {filename}")
 
-# Конвертация MP3 в WAV через ffmpeg
-print("Конвертация MP3 в WAV через ffmpeg...")
+# Конвертация MP3 в WAV (требуется ffmpeg)
+print("Конвертация в WAV...")
 
 with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as f:
     temp_wav = f.name
@@ -38,29 +40,27 @@ try:
            temp_wav]
 
     subprocess.run(cmd, capture_output=True, check=True)
-
     samplerate, data = wavfile.read(temp_wav)
     data = data.astype(np.float32) / np.max(np.abs(data))
 
-    print(f"  Успешно! Частота: {samplerate} Гц")
-    print(f"  Длительность: {len(data) / samplerate:.2f} с")
+    print(f"Частота дискретизации: {samplerate} Гц")
+    print(f"Длительность: {len(data) / samplerate:.2f} с")
 
 finally:
     if os.path.exists(temp_wav):
         os.unlink(temp_wav)
 
 
-# 2. ГРАФИК f(t)
+# График временного сигнала (первые 0.5 с)
 t = np.arange(len(data)) / samplerate
-
 t_show = t[:int(0.5 * samplerate)]
 data_show = data[:int(0.5 * samplerate)]
 
 plt.figure(figsize=(12, 4))
 plt.plot(t_show, data_show, linewidth=0.6, color='blue')
-plt.xlabel('Время, с', fontsize=12)
-plt.ylabel('Амплитуда', fontsize=12)
-plt.title(f'Сигнал аккорда f(t) - {filename}', fontsize=14)
+plt.xlabel('Время, с')
+plt.ylabel('Амплитуда')
+plt.title('Сигнал аккорда f(t)')
 plt.grid(alpha=0.3)
 plt.xlim(0, 0.5)
 plt.ylim(-1.1, 1.1)
@@ -68,48 +68,48 @@ plt.tight_layout()
 plt.savefig('figures/task3_signal.png', dpi=150, bbox_inches='tight')
 plt.show()
 
-# 3. ЧИСЛЕННОЕ ИНТЕГРИРОВАНИЕ
-print("ВЫЧИСЛЕНИЕ ФУРЬЕ-ОБРАЗА ЧИСЛЕННЫМ ИНТЕГРИРОВАНИЕМ")
 
-# Берем первые 3 секунды для лучшего разрешения
+# Численное вычисление Фурье-образа методом трапеций
+print("\nВычисление спектра численным интегрированием...")
+
+# Берём первые 3 секунды для лучшего частотного разрешения
 duration = 3.0
 n_samples = int(min(len(data), duration * samplerate))
 t_short = t[:n_samples]
 data_short = data[:n_samples]
-print(f"Анализируем первые {n_samples / samplerate:.1f} с сигнала")
+print(f"Анализируем {n_samples / samplerate:.1f} с сигнала")
 
-# Расширенный диапазон частот
+# Диапазон частот для поиска музыкальных нот
 f_min = 80
 f_max = 1200
-df = 1.0  # меньший шаг = лучшее разрешение
+df = 1.0
 
 freqs = np.arange(f_min, f_max, df)
 spectrum = np.zeros(len(freqs), dtype=complex)
-
 dt = t_short[1] - t_short[0]
 
-print(f"Диапазон частот: {f_min}-{f_max} Гц, шаг {df} Гц")
-print(f"Количество частот: {len(freqs)}")
-print("\nИнтегрирование...")
+print(f"Диапазон: {f_min}-{f_max} Гц, шаг {df} Гц")
+print("Интегрирование...")
 
 for i, nu in enumerate(freqs):
     if i % 200 == 0:
-        print(f"  Прогресс: {i}/{len(freqs)} ({i / len(freqs) * 100:.1f}%)")
+        print(f"  {i}/{len(freqs)} ({i / len(freqs) * 100:.0f}%)")
 
     kernel = np.exp(-1j * 2 * np.pi * nu * t_short)
     spectrum[i] = np.trapezoid(data_short * kernel, dx=dt)
 
-print(f"  Готово!")
+print("  Готово")
 
 magnitude = np.abs(spectrum)
 magnitude_norm = magnitude / np.max(magnitude)
 
-# 4. ГРАФИК СПЕКТРА
+
+# График полного спектра
 plt.figure(figsize=(12, 5))
 plt.plot(freqs, magnitude_norm, linewidth=1, color='red')
-plt.xlabel('Частота, Гц', fontsize=12)
-plt.ylabel('|f̂(ν)| (нормированный)', fontsize=12)
-plt.title('Модуль Фурье-образа', fontsize=14)
+plt.xlabel('Частота, Гц')
+plt.ylabel('|f̂(ν)| (нормированный)')
+plt.title('Спектр аккорда')
 plt.grid(alpha=0.3)
 plt.xlim(f_min, f_max)
 plt.ylim(0, 1.1)
@@ -118,30 +118,29 @@ plt.savefig('figures/task3_spectrum_full.png', dpi=150, bbox_inches='tight')
 plt.show()
 
 
-# 5. ПОИСК ПИКОВ
-print("ПОИСК ОСНОВНЫХ ЧАСТОТ")
+# Поиск пиков в спектре
+print("\nПоиск основных частот...")
 
-# Настройки для лучшего обнаружения
 peaks, properties = find_peaks(magnitude_norm,
-                               height=0.05,  # ниже порог
-                               distance=15,  # меньше расстояние
-                               prominence=0.02,  # ниже значимость
-                               width=1)  # минимальная ширина
+                               height=0.05,
+                               distance=15,
+                               prominence=0.02,
+                               width=1)
 
 peak_freqs = freqs[peaks]
 peak_heights = magnitude_norm[peaks]
 
-# Сортируем по убыванию амплитуды
+# Сортировка по амплитуде
 sorted_idx = np.argsort(peak_heights)[::-1]
 peak_freqs_sorted = peak_freqs[sorted_idx]
 peak_heights_sorted = peak_heights[sorted_idx]
 
-print(f"\nНайдено {len(peak_freqs_sorted)} пиков")
+print(f"Найдено {len(peak_freqs_sorted)} значимых пиков")
 
 
-# 6. ПРЕОБРАЗОВАНИЕ ЧАСТОТ В НОТЫ
+# Преобразование частоты в музыкальную ноту
 def freq_to_note(freq):
-    """Преобразование частоты в ноту"""
+    """Преобразует частоту в название ноты (например, A4)"""
     if freq <= 0:
         return "---"
 
@@ -157,7 +156,7 @@ def freq_to_note(freq):
     return f"{notes[note_idx]}{octave}"
 
 
-# Стандартные частоты
+# Справочник стандартных частот нот
 note_freqs = {
     'C4': 261.63, 'C#4': 277.18, 'D4': 293.66, 'D#4': 311.13, 'E4': 329.63,
     'F4': 349.23, 'F#4': 369.99, 'G4': 392.00, 'G#4': 415.30, 'A4': 440.00,
@@ -166,7 +165,7 @@ note_freqs = {
     'G#5': 830.61, 'A5': 880.00, 'A#5': 932.33, 'B5': 987.77
 }
 
-print("ОСНОВНЫЕ ЧАСТОТЫ И НОТЫ:")
+print("\nОсновные частоты и ноты:")
 print(f"{'№':3} | {'Частота, Гц':10} | {'Амплитуда':9} | {'Нота':6} | {'Стандарт':8} | {'Отклонение':9}")
 print("-" * 70)
 
@@ -186,42 +185,38 @@ for i in range(min(15, len(peak_freqs_sorted))):
     print(f"{i + 1:3} | {freq:10.1f} | {amp:9.4f} | {note:6} | {closest_note[0]:8} | {deviation:7.2f}%")
 
 
-# 7. ДЕТАЛЬНЫЙ ГРАФИК С НОТАМИ
+# Детальный график спектра с подписями нот
 plt.figure(figsize=(14, 8))
 
-# Спектр 80-1200 Гц
+# Полный спектр
 plt.subplot(2, 1, 1)
 plt.plot(freqs, magnitude_norm, linewidth=1, color='red')
-plt.xlabel('Частота, Гц', fontsize=12)
-plt.ylabel('|f̂(ν)|', fontsize=12)
-plt.title('Полный спектр аккорда (80-1200 Гц)', fontsize=14)
+plt.xlabel('Частота, Гц')
+plt.ylabel('|f̂(ν)|')
+plt.title('Полный спектр (80-1200 Гц)')
 plt.grid(alpha=0.3)
 plt.xlim(80, 1200)
 plt.ylim(0, 1.1)
-
-# Отмечаем найденные пики
 plt.plot(peak_freqs_sorted[:10], peak_heights_sorted[:10], 'o',
-         color='blue', markersize=6, label='Обнаруженные пики')
+         color='blue', markersize=6, label='Пики')
 plt.legend()
 
-# Детальный спектр 200-600 Гц с подписями
+# Детальный вид диапазона музыкальных нот
 plt.subplot(2, 1, 2)
 plt.plot(freqs, magnitude_norm, linewidth=1.5, color='red')
-plt.xlabel('Частота, Гц', fontsize=12)
-plt.ylabel('|f̂(ν)|', fontsize=12)
-plt.title('Детальный спектр с идентифицированными нотами', fontsize=14)
+plt.xlabel('Частота, Гц')
+plt.ylabel('|f̂(ν)|')
+plt.title('Детальный спектр с идентифицированными нотами (200-600 Гц)')
 plt.grid(alpha=0.3)
 plt.xlim(200, 600)
 plt.ylim(0, 1.1)
 
-# Подписываем все значимые пики в этом диапазоне
 for i in range(min(10, len(peak_freqs_sorted))):
     freq = peak_freqs_sorted[i]
     amp = peak_heights_sorted[i]
 
-    if 200 <= freq <= 600:  # только интересующий диапазон
+    if 200 <= freq <= 600:
         note = freq_to_note(freq)
-
         plt.plot(freq, amp, 'o', color='blue', markersize=8)
         plt.annotate(f'{note}\n{freq:.0f} Гц',
                      xy=(freq, amp),
@@ -235,55 +230,46 @@ plt.savefig('figures/task3_spectrum_detailed.png', dpi=150, bbox_inches='tight')
 plt.show()
 
 
-# 8. ОПРЕДЕЛЕНИЕ АККОРДА
+# Определение аккорда по основным нотам
 def identify_chord(notes):
-    """Определение аккорда по первым 3-4 нотам"""
+    """Определяет аккорд по набору нот"""
     note_names = [n[:-1] for n in notes[:4] if len(n) > 1]
 
     chords = {
-        'C-dur (до мажор)': {'C', 'E', 'G'},
-        'G-dur (соль мажор)': {'G', 'B', 'D'},
-        'D-dur (ре мажор)': {'D', 'F#', 'A'},
-        'A-dur (ля мажор)': {'A', 'C#', 'E'},
-        'E-dur (ми мажор)': {'E', 'G#', 'B'},
-        'F-dur (фа мажор)': {'F', 'A', 'C'},
-        'A-minor (ля минор)': {'A', 'C', 'E'},
-        'E-minor (ми минор)': {'E', 'G', 'B'},
-        'D-minor (ре минор)': {'D', 'F', 'A'},
+        'C-dur': {'C', 'E', 'G'},
+        'G-dur': {'G', 'B', 'D'},
+        'D-dur': {'D', 'F#', 'A'},
+        'A-dur': {'A', 'C#', 'E'},
+        'E-dur': {'E', 'G#', 'B'},
+        'F-dur': {'F', 'A', 'C'},
+        'A-minor': {'A', 'C', 'E'},
+        'E-minor': {'E', 'G', 'B'},
+        'D-minor': {'D', 'F', 'A'},
     }
 
-    # Проверяем мажорные аккорды
     for chord_name, chord_notes in chords.items():
         if chord_notes.issubset(set(note_names[:3])):
             return chord_name
 
-    return "Не удалось определить"
+    return "не определён"
 
 
-print("АНАЛИЗ АККОРДА:")
-print(f"\nФайл: {filename}")
+print("\nАнализ аккорда:")
 print(f"Основные ноты: {', '.join(top_notes[:6])}")
-print(f"Первые 3 ноты: {', '.join(top_notes[:3])}")
-print(f"Определенный аккорд: {identify_chord(top_notes)}")
-
-# Проверяем возможные аккорды вручную
-print("\nВозможные аккорды на основе найденных нот:")
-if 'A' in [n[:-1] for n in top_notes[:3]] and 'D' in [n[:-1] for n in top_notes[:3]]:
-    print("  - Возможно, это D-dur (D, F#, A) или A-dur (A, C#, E)")
-    print("  - Для точного определения нужна нота F# или C#")
+print(f"Первые три ноты: {', '.join(top_notes[:3])}")
+print(f"Аккорд: {identify_chord(top_notes)}")
 
 
-# 9. СОХРАНЕНИЕ РЕЗУЛЬТАТОВ
+# Сохранение результатов в файл
 with open('figures/task3_results.txt', 'w', encoding='utf-8') as f:
     f.write("=" * 70 + "\n")
-    f.write("ЛАБОРАТОРНАЯ РАБОТА №2: ЗАДАНИЕ 3\n")
+    f.write("ЛАБОРАТОРНАЯ РАБОТА №2 — ЗАДАНИЕ 3\n")
     f.write("=" * 70 + "\n\n")
     f.write(f"Файл: {filename}\n")
     f.write(f"Частота дискретизации: {samplerate} Гц\n")
-    f.write(f"Длительность: {len(data) / samplerate:.2f} с\n")
     f.write(f"Анализируемый участок: первые {duration} с\n")
-    f.write(f"Метод: численное интегрирование (trapezoid)\n")
-    f.write(f"Диапазон частот: {f_min}-{f_max} Гц, шаг {df} Гц\n\n")
+    f.write(f"Метод: численное интегрирование (метод трапеций)\n")
+    f.write(f"Диапазон частот: {f_min}-{f_max} Гц\n\n")
 
     f.write("ОСНОВНЫЕ ЧАСТОТЫ И НОТЫ:\n")
     f.write("-" * 70 + "\n")
@@ -303,5 +289,5 @@ with open('figures/task3_results.txt', 'w', encoding='utf-8') as f:
     f.write(f"НОТЫ: {', '.join(top_notes[:6])}\n")
     f.write("=" * 70 + "\n")
 
-print(f"\nРезультаты сохранены в: figures/task3_results.txt")
-print("РАБОТА ЗАВЕРШЕНА")
+print("\nРезультаты сохранены в файл: figures/task3_results.txt")
+print("Работа завершена")
